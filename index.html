@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="manifest.json">
+  <title>Traffic Signboard PWA</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body, html {
+      width: 100%; height: 100%;
+      background-color: #000; color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Main Display Canvas */
+    #display {
+      width: 100vw; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; cursor: pointer;
+    }
+
+    /* --- MODE 1 & 2: ANIMATED ARROWS --- */
+    .arrows-container {
+      display: flex; gap: 4vw; align-items: center; justify-content: center;
+    }
+    .arrow {
+      font-size: 28vw; font-weight: 900; color: #FFCC00;
+      line-height: 1; opacity: 0.15;
+      text-shadow: 0 0 20px rgba(255, 204, 0, 0.5);
+    }
+    /* Right Sequence: 1 -> 2 -> 3 */
+    .seq-right .arrow:nth-child(1) { animation: pulse 1.2s infinite 0.0s; }
+    .seq-right .arrow:nth-child(2) { animation: pulse 1.2s infinite 0.3s; }
+    .seq-right .arrow:nth-child(3) { animation: pulse 1.2s infinite 0.6s; }
+
+    /* Left Sequence: 3 -> 2 -> 1 */
+    .seq-left .arrow:nth-child(3) { animation: pulse 1.2s infinite 0.0s; }
+    .seq-left .arrow:nth-child(2) { animation: pulse 1.2s infinite 0.3s; }
+    .seq-left .arrow:nth-child(1) { animation: pulse 1.2s infinite 0.6s; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.15; transform: scale(0.95); }
+      40% { opacity: 1; transform: scale(1.05); }
+    }
+
+    /* --- MODE 3: RED / BLUE STROBE --- */
+    .strobe-container {
+      display: flex; width: 100%; height: 100%;
+    }
+    .half { width: 50%; height: 100%; }
+    .half.red { animation: flashRed 0.5s infinite steps(1); }
+    .half.blue { animation: flashBlue 0.5s infinite steps(1); }
+
+    @keyframes flashRed {
+      0%, 49% { background-color: #ff0000; box-shadow: inset 0 0 50px #ff4d4d; }
+      50%, 100% { background-color: #1a0000; }
+    }
+    @keyframes flashBlue {
+      0%, 49% { background-color: #00001a; }
+      50%, 100% { background-color: #0055ff; box-shadow: inset 0 0 50px #4d88ff; }
+    }
+
+    /* --- MODE 4: SCROLLING TEXT --- */
+    .marquee-wrapper {
+      width: 100vw; overflow: hidden; white-space: nowrap;
+      display: flex; align-items: center;
+    }
+    .marquee-text {
+      display: inline-block;
+      padding-left: 100vw;
+      font-weight: 900;
+      color: #FFCC00;
+      text-transform: uppercase;
+      line-height: 0.85;
+      animation: scrollText 8s linear infinite;
+    }
+    @keyframes scrollText {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* --- CONTROL DRAWER --- */
+    #controls {
+      position: fixed; bottom: 0; left: 0; width: 100%;
+      background: rgba(20, 20, 20, 0.92);
+      backdrop-filter: blur(8px);
+      padding: 16px; border-top: 1px solid #333;
+      display: flex; flex-direction: column; gap: 12px;
+      transition: transform 0.3s ease;
+      z-index: 10;
+    }
+    #controls.hidden { transform: translateY(100%); }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      flex: 1; padding: 12px; font-size: 14px; font-weight: bold;
+      border: none; border-radius: 8px; background: #333; color: #fff;
+      cursor: pointer; min-width: 80px;
+    }
+    button.active { background: #FFCC00; color: #000; }
+    .text-settings { display: flex; flex-direction: column; gap: 8px; }
+    input[type="text"] {
+      padding: 10px; font-size: 16px; border-radius: 6px;
+      border: 1px solid #555; background: #111; color: #fff;
+    }
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    input[type="range"] { flex: 1; }
+    .hint { font-size: 11px; color: #888; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <!-- Main Sign Display -->
+  <div id="display" onclick="toggleControls()"></div>
+
+  <!-- Settings Panel -->
+  <div id="controls">
+    <div class="btn-row">
+      <button id="btn-left" onclick="setMode('left')">⬅ Move Left</button>
+      <button id="btn-right" onclick="setMode('right')">Move Right ➡</button>
+      <button id="btn-strobe" onclick="setMode('strobe')">🚨 Red/Blue</button>
+      <button id="btn-text" onclick="setMode('text')">🔤 Scroll Text</button>
+    </div>
+
+    <div id="text-options" class="text-settings" style="display:none;">
+      <input type="text" id="msgInput" value="MERGE LEFT" oninput="updateText()" placeholder="Enter message...">
+      <div class="slider-row">
+        <label>Size:</label>
+        <input type="range" id="sizeSlider" min="15" max="95" value="80" oninput="updateText()">
+        <span id="sizeVal">80vh</span>
+      </div>
+      <div class="slider-row">
+        <label>Speed:</label>
+        <input type="range" id="speedSlider" min="2" max="15" value="6" oninput="updateText()">
+        <span id="speedVal">6s</span>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="goFullScreen()">⛶ Full Screen</button>
+    </div>
+    <div class="hint">Tap anywhere on the sign to hide/show controls</div>
+  </div>
+
+  <script>
+    const display = document.getElementById('display');
+    const controls = document.getElementById('controls');
+    const textOptions = document.getElementById('text-options');
+    let currentMode = 'left';
+
+    // Register Service Worker for PWA offline support
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    // Keep Screen Awake
+    async function keepAwake() {
+      try {
+        if ('wakeLock' in navigator) {
+          await navigator.wakeLock.request('screen');
+        }
+      } catch (err) { console.log('WakeLock unavailable'); }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') keepAwake();
+    });
+
+    function setMode(mode) {
+      currentMode = mode;
+      keepAwake();
+      
+      // Update active button styling
+      document.querySelectorAll('#controls button').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('btn-' + mode);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      textOptions.style.display = (mode === 'text') ? 'flex' : 'none';
+
+      if (mode === 'left') {
+        display.innerHTML = `
+          <div class="arrows-container seq-left">
+            <div class="arrow">❮</div><div class="arrow">❮</div><div class="arrow">❮</div>
+          </div>`;
+      } else if (mode === 'right') {
+        display.innerHTML = `
+          <div class="arrows-container seq-right">
+            <div class="arrow">❯</div><div class="arrow">❯</div><div class="arrow">❯</div>
+          </div>`;
+      } else if (mode === 'strobe') {
+        display.innerHTML = `
+          <div class="strobe-container">
+            <div class="half red"></div><div class="half blue"></div>
+          </div>`;
+      } else if (mode === 'text') {
+        display.innerHTML = `
+          <div class="marquee-wrapper">
+            <div id="marquee" class="marquee-text"></div>
+          </div>`;
+        updateText();
+      }
+    }
+
+    function updateText() {
+      const marquee = document.getElementById('marquee');
+      if (!marquee) return;
+      const text = document.getElementById('msgInput').value || ' ';
+      const size = document.getElementById('sizeSlider').value;
+      const speed = document.getElementById('speedSlider').value;
+
+      document.getElementById('sizeVal').innerText = size + 'vh';
+      document.getElementById('speedVal').innerText = speed + 's';
+
+      marquee.innerText = text;
+      marquee.style.fontSize = size + 'vh'; // vh makes letters as tall as screen height
+      marquee.style.animationDuration = speed + 's';
+    }
+
+    function toggleControls() {
+      controls.classList.toggle('hidden');
+    }
+
+    function goFullScreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    // Initialize default view
+    setMode('left');
+  </script>
+</body>
+</html>
